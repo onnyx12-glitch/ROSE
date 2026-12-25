@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A surprise for you</title>
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 40%,#4a1230,#14040f 75%);color:#ffe9ee;font-family:'Dancing Script',cursive;text-align:center}
+canvas{display:block;touch-action:none}
+#cover,#note{position:fixed;left:0;right:0;transition:opacity 1.2s;padding:0 20px}
+#cover{top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#1c0614;z-index:2}
+#cover h1{font-size:2.6rem}
+button{font:600 1.5rem 'Dancing Script',cursive;background:#c4102f;color:#fff;border:0;border-radius:40px;padding:14px 36px;cursor:pointer;box-shadow:0 0 30px #ff2d5588}
+#note{bottom:4%;opacity:0;pointer-events:none;text-shadow:0 2px 8px #000}
+#note h2{font-size:2.3rem;margin:0}
+#note p{font-size:1.35rem;margin:6px 0}
+</style>
+</head>
+<body>
+<div id="cover"><h1>Someone has a surprise for you</h1><button id="open">Open your surprise</button></div>
+<div id="note"><h2 id="to"></h2><p id="msg"></p></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ===== CHANGE THESE =====
+const NAME = "My Love";
+const MESSAGE = "These roses will never wilt, just like my love for you.";
+const FROM = "azzy";
+// ========================
+
+document.getElementById('to').textContent = "For " + NAME;
+document.getElementById('msg').textContent = MESSAGE + " From " + FROM + " ❤";
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, .1, 100);
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+function resize(){
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.position.set(0, 2.2, Math.max(12, 8.5 / camera.aspect));
+  camera.lookAt(0, -.3, 0);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+scene.add(new THREE.HemisphereLight(0xffdde5, 0x22000a, .75));
+const sun = new THREE.DirectionalLight(0xffffff, .8); sun.position.set(3,6,5); scene.add(sun);
+
+const mat = c => new THREE.MeshStandardMaterial({color:c, roughness:.65, side:THREE.DoubleSide});
+const reds = [mat(0x8e0018), mat(0xb3001f), mat(0xd10f2c)];
+const green = mat(0x1f6b32);
+
+// ----- Rose petals (shared by all roses) -----
+const N = 30, petals = [];
+for(let i=0;i<N;i++) petals.push(new THREE.PlaneGeometry(1,1,10,10));
+
+function shapePetals(bloom){
+  petals.forEach((g,i)=>{
+    const t = i/(N-1), angle = i*2.39996;
+    const rad = .1 + t*(.3 + .65*bloom), h = .95 - .4*t*bloom;
+    const spread = 1.5 - .6*t, curl = .28*t*t*bloom;
+    const p = g.attributes.position;
+    for(let k=0;k<p.count;k++){
+      const u = (k%11)/5 - 1, v = 1 - Math.floor(k/11)/10;
+      const a = angle + u*spread*Math.sin(.25 + v*1.9);
+      const r = rad*Math.pow(Math.sin(v*1.45),.7) + curl*v**4 + .02*u*u;
+      const y = h*v**1.4 - .22*u*u*v**3 - curl*.7*v**6;
+      p.setXYZ(k, r*Math.cos(a), y, r*Math.sin(a));
+    }
+    p.needsUpdate = true;
+    g.computeVertexNormals();
+  });
+}
+shapePetals(0);
+
+// ----- Bouquet -----
+const bouquet = new THREE.Group(); scene.add(bouquet);
+const tie = new THREE.Vector3(0,-2,0);
+const spots = [[0,2,0],[1.45,1.55,.3],[-1.45,1.55,.3],[.75,1.45,1.3],[-.75,1.45,1.3],[.8,1.75,-1.2],[-.8,1.75,-1.2]];
+
+const leafGeo = new THREE.SphereGeometry(.5,16,12); leafGeo.scale(.55,1.2,.08);
+
+spots.forEach((s,i)=>{
+  const end = new THREE.Vector3(...s);
+  const curve = new THREE.QuadraticBezierCurve3(tie, new THREE.Vector3(0,0,0), end);
+  bouquet.add(new THREE.Mesh(new THREE.TubeGeometry(curve,20,.06,8), green));
+  const tail = new THREE.LineCurve3(tie, new THREE.Vector3(-s[0]*.3,-3.5,-s[2]*.3));
+  bouquet.add(new THREE.Mesh(new THREE.TubeGeometry(tail,1,.06,8), green));
+
+  const rose = new THREE.Group();
+  petals.forEach((g,j)=> rose.add(new THREE.Mesh(g, reds[Math.min(2, Math.floor(j/10))])));
+  rose.position.copy(end);
+  rose.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),
+    new THREE.Vector3(s[0]*.4, 1, s[2]*.4 + .35).normalize());
+  rose.rotateY(i);
+  bouquet.add(rose);
+
+  const leaf = new THREE.Mesh(leafGeo, green);
+  leaf.position.set(s[0]*1.05, .55, s[2]*1.05 + (i ? 0 : -1.5));
+  leaf.rotation.set(s[2]*.6, i, -s[0]*.7);
+  bouquet.add(leaf);
+});
+
+// Wrapping paper and ribbon
+const paper = new THREE.Mesh(new THREE.CylinderGeometry(1.75,.3,2.9,10,1,true), mat(0xf3d9cf));
+paper.material.flatShading = true;
+paper.position.y = -.9;
+bouquet.add(paper);
+const gold = mat(0xe0b04a);
+const band = new THREE.Mesh(new THREE.TorusGeometry(.5,.09,10,32), gold);
+band.rotation.x = Math.PI/2; band.position.y = -1.9; bouquet.add(band);
+[-1,1].forEach(side=>{
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(.32,.08,10,32), gold);
+  bow.position.set(side*.33,-1.9,.62); bow.scale.y = .6; bow.rotation.z = side*.4;
+  bouquet.add(bow);
+});
+
+// ----- Falling petals -----
+const falling = [];
+for(let i=0;i<45;i++){
+  const m = new THREE.Mesh(petals[N-1], reds[i%3]);
+  m.scale.setScalar(.2);
+  m.position.set(Math.random()*14-7, Math.random()*12-3, Math.random()*6-4);
+  m.visible = false;
+  scene.add(m); falling.push(m);
+}
+
+// ----- Surprise + drag to spin -----
+let start = null, spin = 0, lastX = null;
+document.getElementById('open').onclick = () => {
+  const cover = document.getElementById('cover');
+  cover.style.opacity = 0; cover.style.pointerEvents = 'none';
+  start = performance.now();
+  falling.forEach(m => m.visible = true);
+  setTimeout(()=> document.getElementById('note').style.opacity = 1, 3000);
+};
+const el = renderer.domElement;
+el.onpointerdown = e => lastX = e.clientX;
+addEventListener('pointerup', ()=> lastX = null);
+addEventListener('pointermove', e => {
+  if(lastX !== null){ spin += (e.clientX-lastX)*.01; lastX = e.clientX; }
+});
+
+let shown = 0;
+(function animate(now){
+  requestAnimationFrame(animate);
+  if(start){
+    const x = Math.min(1, Math.max(0, (now-start)/4000));
+    const e = x*x*(3-2*x);
+    if(e !== shown){ shown = e; shapePetals(e); }
+    bouquet.scale.setScalar(.4 + .6*e);
+    if(lastX === null) spin += .004;
+    falling.forEach((m,i)=>{
+      m.position.y -= .012 + (i%5)*.003;
+      m.rotation.x += .02; m.rotation.z += .012;
+      if(m.position.y < -6) m.position.y = 7;
+    });
+  }
+  bouquet.rotation.y = spin;
+  renderer.render(scene, camera);
+})(0);
+</script>
+</body>
+</html>
